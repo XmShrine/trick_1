@@ -249,6 +249,21 @@ function migrate(ref, it, quiet) {
   it.s = 'migrated';
   if (!quiet) { touch(true); toast(`已迁移到${tg.label}`); }
 }
+function unmigrate(ref, it) {
+  const tg = migrateTarget(ref);
+  if (tg) {
+    const list = peekList(tg.ref);
+    for (let i = list.length - 1; i >= 0; i--) {
+      const x = list[i];
+      if (x.t === it.t && x.x === it.x && (x.s || 'open') === 'open' && !x.st) {
+        getList(tg.ref).splice(i, 1);
+        break;
+      }
+    }
+  }
+  it.s = 'open';
+  touch(true);
+}
 function migrateAll(refs) {
   let n = 0;
   for (const ref of refs) {
@@ -687,7 +702,19 @@ const ACT = {
   },
   cycle: a => { const it = itemOf(a); if (it) { cycleItem(it); touch(true); } },
   st: a => { const it = itemOf(a); if (it) { it.st = !it.st; touch(true); } },
-  c2: a => { const it = itemOf(a); if (it) { it.s = it.s === 'done' ? 'migrated' : it.s === 'migrated' ? 'open' : 'done'; touch(true); } },
+  c2: a => {
+    const ul = a.closest('ul.blist'), it = itemOf(a);
+    if (!ul || !it) return;
+    const ref = ul.dataset.ref;
+    if (it.s === 'done') {
+      if (migrateTarget(ref)) migrate(ref, it);
+      else { it.s = 'migrated'; touch(true); }
+    } else if (it.s === 'migrated') {
+      unmigrate(ref, it);
+    } else {
+      it.s = 'done'; touch(true);
+    }
+  },
   menu: a => openItemMenu(a),
   migday: a => migrateAll(['main', 'light'].map(b => `day|${a.dataset.d}|${b}`)),
   migweek: a => migrateAll(['serious', 'light'].map(b => `wk|${a.dataset.w}|${b}`)),
