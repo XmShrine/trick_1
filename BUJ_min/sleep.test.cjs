@@ -81,8 +81,8 @@ test('显示设置回落到默认值、字号倍数递增，且不写入导出�
   const run = app();
   const res = run(`(() => {
     const def = normalizeAppearance(null);
-    const partial = normalizeAppearance({ paperForm: 'grid', font: 'serif', textSize: 'extraLarge', palette: 'mint' });
-    const bogus = normalizeAppearance({ paperForm: 'nope', font: '', textSize: 'huge', palette: 'bogus' });
+    const partial = normalizeAppearance({ paperForm: 'grid', font: 'serif', textSize: 'extraLarge', palette: 'mint', pageTurnMode: 'bookFlow' });
+    const bogus = normalizeAppearance({ paperForm: 'nope', font: '', textSize: 'huge', palette: 'bogus', pageTurnMode: 'nope' });
     UI.appearance = partial;
     const exported = JSON.parse(serialize());
     return {
@@ -95,8 +95,8 @@ test('显示设置回落到默认值、字号倍数递增，且不写入导出�
       wd: WD,
     };
   })()`);
-  assert.deepEqual(res.def, { paperForm: 'dots', font: 'handwriting', textSize: 'standard', palette: 'classic' });
-  assert.deepEqual(res.partial, { paperForm: 'grid', font: 'serif', textSize: 'extraLarge', palette: 'mint' });
+  assert.deepEqual(res.def, { paperForm: 'dots', font: 'handwriting', textSize: 'standard', palette: 'classic', pageTurnMode: 'sameView' });
+  assert.deepEqual(res.partial, { paperForm: 'grid', font: 'serif', textSize: 'extraLarge', palette: 'mint', pageTurnMode: 'bookFlow' });
   assert.deepEqual(res.bogus, res.def);
   assert.deepEqual(res.scales, [0.88, 1, 1.14, 1.28]);
   assert.deepEqual(res.forms, ['dots', 'lines', 'grid', 'blank']);
@@ -138,4 +138,48 @@ test('显示设置弹窗交互：切换即时写入根节点与 localStorage，�
   assert.equal(docEl.dataset.paper, 'dots');
   assert.equal(docEl.style.props['--ts'], '1');
   assert.equal(els['#appearModal'].hidden, true);
+});
+
+test('翻页顺序：宽屏日视图 +2 天与手帐连翻模式（周 → 打卡 → 周一…周日 → 下周）', () => {
+  const store = {};
+  const mkEl = () => ({ hidden: true, innerHTML: '', textContent: '', dataset: {}, offsetWidth: 0, style: { setProperty(k, v) { this[k] = v; } }, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {} });
+  const els = Object.fromEntries(['#pL', '#pR', '#tabs', '#navbar', '#menu', '#appearModal', '#toast', '#fstat', '#bReconnect', '#banner', '#bAppear', '#bOpen', '#bSave', '#bSaveAs', '#fileIn', '#spread'].map(k => [k, mkEl()]));
+  const docEl = { dataset: {}, style: { props: {}, setProperty(k, v) { this.props[k] = v; } } };
+  const ctx = vm.createContext({
+    innerWidth: 1200,
+    localStorage: { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; } },
+    document: { documentElement: docEl, activeElement: null, querySelector: s => els[s] || null, querySelectorAll: () => [], addEventListener() {}, fonts: { ready: Promise.resolve() } },
+    window: { addEventListener() {}, scrollTo() {} },
+    ResizeObserver: class { observe() {} },
+    CSS: { escape: s => s },
+    setTimeout, clearTimeout,
+  });
+  vm.runInContext(source, ctx);
+
+  const state = () => JSON.parse(vm.runInContext('JSON.stringify([UI.view, UI.date])', ctx));
+
+  // 默认 sameView + 宽屏日视图：+2 / -2
+  vm.runInContext('go("day", "2026-11-09"); nav(1);', ctx);
+  assert.equal(vm.runInContext('UI.date', ctx), '2026-11-11');
+  vm.runInContext('nav(-1);', ctx);
+  assert.equal(vm.runInContext('UI.date', ctx), '2026-11-09');
+
+  // 切换到 bookFlow + 窄屏：Week -> Habits -> Mon..Sun -> Next Week
+  vm.runInContext('innerWidth = 420; ACT.appear({ dataset: { k: "pageTurnMode", v: "bookFlow" } }); go("week", "2026-11-09");', ctx);
+  vm.runInContext('nav(1);', ctx);
+  assert.deepEqual(state(), ['habits', '2026-11-09']);
+  vm.runInContext('nav(1);', ctx);
+  assert.deepEqual(state(), ['day', '2026-11-09']);
+  for (let i = 0; i < 6; i++) vm.runInContext('nav(1);', ctx);
+  assert.deepEqual(state(), ['day', '2026-11-15']);
+  vm.runInContext('nav(1);', ctx);
+  assert.deepEqual(state(), ['week', '2026-11-16']);
+  vm.runInContext('nav(-1);', ctx);
+  assert.deepEqual(state(), ['day', '2026-11-15']);
+
+  // 宽屏 bookFlow：Next Week <- -> Sat/Sun (11-14)
+  vm.runInContext('innerWidth = 1200; go("week", "2026-11-16"); nav(-1);', ctx);
+  assert.deepEqual(state(), ['day', '2026-11-14']);
+  vm.runInContext('nav(1);', ctx);
+  assert.deepEqual(state(), ['week', '2026-11-16']);
 });

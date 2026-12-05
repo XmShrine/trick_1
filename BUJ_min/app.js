@@ -71,7 +71,11 @@ const PAPER_PALETTES = [
   ['sky', '淡蓝', '#eef4fb'],
   ['rose', '淡粉', '#fbf1ee'],
 ];
-const DEFAULT_APPEARANCE = { paperForm: 'dots', font: 'handwriting', textSize: 'standard', palette: 'classic' };
+const PAGE_MODES = [
+  ['sameView', '按当前视图'],
+  ['bookFlow', '手帐连翻'],
+];
+const DEFAULT_APPEARANCE = { paperForm: 'dots', font: 'handwriting', textSize: 'standard', palette: 'classic', pageTurnMode: 'sameView' };
 function normalizeAppearance(a = {}) {
   const pick = (list, v, def) => list.some(([k]) => k === v) ? v : def;
   return {
@@ -79,6 +83,7 @@ function normalizeAppearance(a = {}) {
     font: pick(DISPLAY_FONTS, a?.font, DEFAULT_APPEARANCE.font),
     textSize: pick(TEXT_SIZES, a?.textSize, DEFAULT_APPEARANCE.textSize),
     palette: pick(PAPER_PALETTES, a?.palette, DEFAULT_APPEARANCE.palette),
+    pageTurnMode: pick(PAGE_MODES, a?.pageTurnMode, DEFAULT_APPEARANCE.pageTurnMode),
   };
 }
 function textSizeScale(id) {
@@ -670,20 +675,91 @@ function navLabel() {
     default: return null;
   }
 }
+const spreadEl = $('#spread');
+const isWideLayout = () => innerWidth > 900;
+let turnTimer = 0;
+function animateSpread(dir) {
+  if (!spreadEl) return;
+  spreadEl.classList.remove('turn-next', 'turn-prev', 'turn-fade');
+  void spreadEl.offsetWidth;
+  const cls = dir > 0 ? 'turn-next' : dir < 0 ? 'turn-prev' : 'turn-fade';
+  spreadEl.classList.add(cls);
+  clearTimeout(turnTimer);
+  turnTimer = setTimeout(() => spreadEl.classList.remove('turn-next', 'turn-prev', 'turn-fade'), 280);
+}
+function canNav(dir) {
+  if (!dir) return true;
+  if (UI.view === 'index') return false;
+  if (UI.view === 'cols') {
+    if (D.cols.length <= 1) return false;
+    const idx = Math.max(0, D.cols.findIndex(c => c.id === UI.col));
+    const next = idx + (dir > 0 ? 1 : -1);
+    return next >= 0 && next < D.cols.length;
+  }
+  return true;
+}
 function nav(dir) {
-  if (dir === 0) UI.date = today();
-  else if (UI.view === 'month') { const d = pd(UI.date); d.setDate(1); d.setMonth(d.getMonth() + dir); UI.date = ds(d); }
-  else if (UI.view === 'week' || UI.view === 'habits') UI.date = addDays(UI.date, 7 * dir);
-  else if (UI.view === 'pixels') UI.date = `${+UI.date.slice(0, 4) + dir}-01-01`;
-  else UI.date = addDays(UI.date, dir);
+  if (dir === 0) {
+    UI.date = today();
+    render();
+    animateSpread(0);
+    return;
+  }
+  const step = dir > 0 ? 1 : -1;
+  const wide = isWideLayout();
+  const mode = UI.appearance?.pageTurnMode || 'sameView';
+
+  if (UI.view === 'cols') {
+    if (D.cols.length <= 1) return;
+    const idx = Math.max(0, D.cols.findIndex(c => c.id === UI.col));
+    const next = idx + step;
+    if (next < 0 || next >= D.cols.length) return;
+    UI.col = D.cols[next].id;
+    render();
+    animateSpread(step);
+    return;
+  }
+  if (UI.view === 'index') return;
+
+  if (mode === 'bookFlow') {
+    const mon = mondayOf(UI.date);
+    if (UI.view === 'week') {
+      if (step > 0) { UI.view = 'habits'; UI.date = mon; }
+      else { UI.view = 'day'; UI.date = addDays(mon, wide ? -2 : -1); }
+      render(); animateSpread(step); return;
+    }
+    if (UI.view === 'habits') {
+      if (step > 0) { UI.view = 'day'; UI.date = mon; }
+      else { UI.view = 'week'; UI.date = mon; }
+      render(); animateSpread(step); return;
+    }
+    if (UI.view === 'day') {
+      const wd = wdIdx(UI.date);
+      if (step > 0) {
+        if (wide ? wd >= 5 : wd === 6) { UI.view = 'week'; UI.date = addDays(mon, 7); }
+        else { UI.date = addDays(UI.date, wide ? 2 : 1); }
+      } else {
+        if (wd === 0) { UI.view = 'habits'; UI.date = mon; }
+        else if (wide && wd === 1) { UI.date = mon; }
+        else { UI.date = addDays(UI.date, wide ? -2 : -1); }
+      }
+      render(); animateSpread(step); return;
+    }
+  }
+
+  if (UI.view === 'month') { const d = pd(UI.date); d.setDate(1); d.setMonth(d.getMonth() + step); UI.date = ds(d); }
+  else if (UI.view === 'week' || UI.view === 'habits') UI.date = addDays(UI.date, 7 * step);
+  else if (UI.view === 'pixels') UI.date = `${+UI.date.slice(0, 4) + step}-01-01`;
+  else UI.date = addDays(UI.date, (wide ? 2 : 1) * step);
   render();
+  animateSpread(step);
 }
 function autosize(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
 function focusNew(ref) {
   const t = $(`textarea.nw[data-ref="${CSS.escape(ref)}"]`);
   if (t) t.focus();
 }
-function go(view, date) { UI.view = view; if (date) UI.date = date; render(); window.scrollTo(0, 0); }
+function go(view, date) { UI.view = view; if (date) UI.date = date; render(); animateSpread(0); window.scrollTo(0, 0); }
 
 /* ---------- actions ---------- */
 const findCard = a => day(a.dataset.d).cards.find(c => c.id === a.dataset.c);
@@ -819,7 +895,10 @@ function renderAppearModal() {
       <div class="appear-row"><span class="appear-lbl">字体</span><div class="appear-opts">${opts('font', DISPLAY_FONTS)}</div></div>
       <div class="appear-row"><span class="appear-lbl">字体大小</span><div class="appear-opts">${opts('textSize', TEXT_SIZES)}</div></div>
     </div>
-    <p class="hint" style="margin:2px 0 8px">显示偏好只保存在当前浏览器，不写进手帐 .json 文件，不影响多设备或原生 App 互通。</p>
+    <div class="appear-group">
+      <div class="appear-row"><span class="appear-lbl">翻页顺序</span><div class="appear-opts">${opts('pageTurnMode', PAGE_MODES)}</div></div>
+    </div>
+    <p class="hint" style="margin:2px 0 8px">支持在页面上左右滑动翻页。「手帐连翻」按 周 → 打卡 → 周一到周日 → 下一周 顺序翻页。显示偏好只保存在当前浏览器，不写进手帐 .json 文件。</p>
     <div class="appear-foot"><button type="button" class="btn small" data-act="resetappear">恢复默认显示</button></div>
   </div>`;
 }
@@ -928,6 +1007,51 @@ document.addEventListener('input', e => {
   }
   if (t.dataset.bind) bindSet(t.dataset.bind, t.value);
 });
+// 触摸左右滑动翻页（方向锁定，不干扰纵向滚动与输入）
+if (spreadEl) {
+  let sx = 0, sy = 0, st = 0, locked = null, lastDx = 0;
+  const resetSwipe = (animate) => {
+    spreadEl.style.transition = animate ? 'transform .2s cubic-bezier(.22,1,.36,1)' : '';
+    spreadEl.style.transform = '';
+    if (animate) setTimeout(() => { spreadEl.style.transition = ''; }, 210);
+    locked = null; lastDx = 0;
+  };
+  spreadEl.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) { locked = false; return; }
+    if (e.target.closest('input, textarea, select, [contenteditable="true"]')) { locked = false; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+    locked = null; lastDx = 0;
+    spreadEl.style.transition = '';
+  }, { passive: true });
+  spreadEl.addEventListener('touchmove', e => {
+    if (locked === false || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+    if (locked === null) {
+      if (Math.abs(dx) < 16 && Math.abs(dy) < 16) return;
+      locked = Math.abs(dx) > Math.abs(dy) * 1.5;
+      if (!locked) return;
+    }
+    lastDx = dx;
+    const dir = dx < 0 ? 1 : -1;
+    const damp = canNav(dir) ? Math.max(-72, Math.min(72, dx * 0.35)) : Math.max(-20, Math.min(20, dx * 0.12));
+    spreadEl.style.transform = `translateX(${damp}px)`;
+  }, { passive: true });
+  spreadEl.addEventListener('touchend', () => {
+    if (locked !== true) { locked = null; return; }
+    const dx = lastDx, dt = Math.max(1, Date.now() - st);
+    const velocity = Math.abs(dx) / dt;
+    const dir = dx < 0 ? 1 : -1;
+    const triggered = Math.abs(dx) > 55 || (Math.abs(dx) > 28 && velocity > 0.45);
+    if (triggered && canNav(dir)) {
+      resetSwipe(false);
+      nav(dir);
+    } else {
+      resetSwipe(true);
+    }
+  });
+  spreadEl.addEventListener('touchcancel', () => resetSwipe(true));
+}
+
 // 新输入框里写了字但没按回车就离开：也记下来
 document.addEventListener('focusout', e => {
   const t = e.target;
