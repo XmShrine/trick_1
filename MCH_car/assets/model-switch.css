@@ -46,12 +46,11 @@
     .bottle-picker [role=status] { left: 0; right: auto; }
 }
 
-.showroom.studio .round-wall {
-    background: radial-gradient(ellipse at 50% 66%, #f6f2eb 0%, #d2cdc4 46%, #938e89 90%);
-    box-shadow: inset 0 0 0 6px #ffffff35, 0 36px 80px #0004;
+.showroom.studio {
+    background: linear-gradient(#96908c, #b5aea7 36%, #ded6cc 68%, #e6ded3);
 }
-.showroom.studio .round-wall::after { border-color: #ffffff80; }
-
+.showroom.studio::before, .showroom.studio .round-wall { display: none; }
+.showroom.studio .wall-title { text-shadow: 2px 2px #fff3b7, 4px 4px #48240575; }
 .showroom.studio .tap-hint { color: #162844; text-shadow: 1px 1px #fff8db; }
 @media (min-width:721px) {
     .showroom.studio .wall-title { font-size: min(7vw, 9vh, 94px); top: 4vh; }
