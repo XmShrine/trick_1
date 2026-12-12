@@ -398,29 +398,7 @@ export class World {
       ? "edge"
       : on
         ? null
-        : blocks.find((b) => {
-            if (
-              inside(p, b.rings[0]) &&
-              !b.rings.slice(1).some((r) => inside(p, r))
-            )
-              return true;
-            // Leave clearance for the body instead of allowing its centre to touch a wall.
-            const r = b.rings[0];
-            for (let i = 1; i < r.length; i++) {
-              const a = r[i - 1],
-                dx = r[i].x - a.x,
-                dz = r[i].z - a.z;
-              const u = clamp(
-                ((p.x - a.x) * dx + (p.z - a.z) * dz) /
-                  (dx * dx + dz * dz || 1),
-                0,
-                1,
-              );
-              if ((a.x + u * dx - p.x) ** 2 + (a.z + u * dz - p.z) ** 2 < 2.56)
-                return true;
-            }
-            return false;
-          })?.kind;
+        : blocks.find((b) => overlaps(p, b, 1.6))?.kind;
     return { road, on, obstacle };
   }
   street(p) {
@@ -433,4 +411,24 @@ export class World {
   dispose() {
     this.ctrl.abort();
   }
+}
+
+export function overlaps(p, b, radius) {
+  if (inside(p, b.rings[0]) && !b.rings.slice(1).some((r) => inside(p, r)))
+    return true;
+  // Leave clearance for the body instead of allowing its centre to touch a wall.
+  const r = b.rings[0];
+  for (let i = 1; i < r.length; i++) {
+    const a = r[i - 1],
+      dx = r[i].x - a.x,
+      dz = r[i].z - a.z;
+    const u = clamp(
+      ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1),
+      0,
+      1,
+    );
+    if ((a.x + u * dx - p.x) ** 2 + (a.z + u * dz - p.z) ** 2 < radius * radius)
+      return true;
+  }
+  return false;
 }

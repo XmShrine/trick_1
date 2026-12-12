@@ -1,6 +1,6 @@
 import * as T from "../lib/three.module.min.js";
 import { earcut } from "../lib/vector.mjs";
-import { nearest, distance } from "./world.js";
+import { nearest, distance, overlaps } from "./world.js";
 const tau = Math.PI * 2;
 function texture(w, h, paint) {
   const c = document.createElement("canvas");
@@ -265,7 +265,8 @@ export function scenery(tile) {
       .map((j) => j.p.x.toFixed(2) + "," + j.p.z.toFixed(2)),
   );
   const clearance = (p) =>
-    !tile.grid.get(p).some((s) => nearest(p, [s]).d < s.half + 1);
+    !tile.grid.get(p).some((s) => nearest(p, [s]).d < s.half + 1) &&
+    !tile.solids.get(p).some((b) => overlaps(p, b, 2));
   for (const { rings, h, kind } of tile.blocks) {
     const p = rings[0][0],
       random = seed(p.x, p.z);
