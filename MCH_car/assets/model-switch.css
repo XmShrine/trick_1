@@ -1,0 +1,58 @@
+.bottle-picker {
+    position: absolute;
+    z-index: 6;
+    right: max(20px, env(safe-area-inset-right));
+    bottom: max(24px, env(safe-area-inset-bottom));
+    color: #fff4ce;
+    font: 600 14px/1.2 system-ui, sans-serif;
+}
+.bottle-picker [role=group] {
+    display: flex;
+    padding: 4px;
+    border: 1px solid #fff4ce66;
+    border-radius: 30px;
+    background: #061f4cec;
+    box-shadow: 0 4px 14px #03163638;
+}
+.bottle-picker button {
+    border: 0;
+    border-radius: 24px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    padding: 0 18px;
+    min-height: 38px;
+    cursor: pointer;
+}
+.bottle-picker button[aria-pressed=true] { background: #fff4ce; color: #092551; }
+.bottle-picker button:focus-visible { outline: 3px solid #ff8a61; }
+.bottle-picker [role=status]:not(:empty) {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    right: 0;
+    white-space: nowrap;
+    background: #061f4c;
+    border-radius: 12px;
+    padding: 6px 10px;
+    font-size: 12px;
+}
+@media (max-width: 720px) and (orientation: portrait) {
+    .bottle-picker { right: 50%; transform: translateX(50%); }
+    .bottle-picker [role=status] { right: 50%; transform: translateX(50%); }
+    .showroom .tap-hint { bottom: calc(max(24px, env(safe-area-inset-bottom)) + 58px); }
+}
+@media (max-height: 580px) and (orientation: landscape) {
+    .bottle-picker { left: max(12px, env(safe-area-inset-left)); right: auto; bottom: 12px; }
+    .bottle-picker [role=status] { left: 0; right: auto; }
+}
+
+.showroom.studio .round-wall {
+    background: radial-gradient(ellipse at 50% 66%, #f6f2eb 0%, #d2cdc4 46%, #938e89 90%);
+    box-shadow: inset 0 0 0 6px #ffffff35, 0 36px 80px #0004;
+}
+.showroom.studio .round-wall::after { border-color: #ffffff80; }
+
+.showroom.studio .tap-hint { color: #162844; text-shadow: 1px 1px #fff8db; }
+@media (min-width:721px) {
+    .showroom.studio .wall-title { font-size: min(7vw, 9vh, 94px); top: 4vh; }
+}
