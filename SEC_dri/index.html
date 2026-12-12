@@ -50,7 +50,8 @@
       </defs>
     </svg>
     <canvas id="world" aria-label="三维驾驶场景，双击道路传送"></canvas>
-    <div id="rush"></div>
+    <canvas id="rush" aria-hidden="true"></canvas>
+    <div id="classicRush"></div>
     <header>
       <button id="place" class="panel" title="地图与地点搜索 (M)">
         <svg><use href="#jelly" /></svg
@@ -165,6 +166,11 @@
         <h2>驾驶设置</h2>
         <button class="close" aria-label="关闭">×</button>
       </div>
+      <fieldset id="handling">
+        <legend>驾驶手感</legend>
+        <button data-handling="sport">运动</button
+        ><button data-handling="comfort">舒适</button>
+      </fieldset>
       <fieldset id="lighting">
         <legend>城市光照</legend>
         <button data-sky="day">白天</button><button data-sky="dusk">黄昏</button

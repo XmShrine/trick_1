@@ -139,3 +139,39 @@ assert.equal(removed.length, 1);
 await Promise.all([...streamWorld.pending.values()]);
 streamWorld.dispose();
 console.log("Passed: tile request deduplication and unloading");
+
+function response(mode) {
+  const car = new Driver();
+  car.v = 120 / 3.6;
+  const step = (...keys) =>
+    car.step(0.01, new Set(keys), { ...tune, mode }, plain);
+  let rise = 0,
+    release = 0;
+  while (car.steer < 0.9 && rise < 1000) {
+    step("right");
+    rise += 10;
+  }
+  assert.equal(car.gear, 5);
+  if (mode === "sport") assert(car.yaw < Math.PI / 30);
+  car.steer = 1;
+  while (car.steer > 0.01 && release < 1000) {
+    step();
+    release += 10;
+  }
+  car.v = 29;
+  step();
+  assert.equal(car.gear, 5);
+  car.v = 28;
+  step();
+  assert.equal(car.gear, 4);
+  car.place({ x: 0, z: 0 });
+  assert.equal(car.gear, 1);
+  assert.equal(car.pitch, 0);
+  assert.equal(car.roll, 0);
+  return { rise, release };
+}
+const sport = response("sport"),
+  comfort = response("comfort");
+console.log("Steering ms", { sport, comfort });
+assert(sport.rise <= 110 && sport.release <= 70);
+assert(comfort.rise >= 320 && comfort.release >= 650);

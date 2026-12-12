@@ -74,7 +74,17 @@ function lighting(mode) {
 }
 for (const button of document.querySelectorAll("[data-sky]"))
   button.onclick = () => lighting(button.dataset.sky);
+function handling(mode) {
+  tune.mode = mode === "comfort" ? "comfort" : "sport";
+  driver.sport = tune.mode === "sport";
+  for (const b of document.querySelectorAll("[data-handling]"))
+    b.setAttribute("aria-pressed", b.dataset.handling === tune.mode);
+  store();
+}
+for (const b of document.querySelectorAll("[data-handling]"))
+  b.onclick = () => handling(b.dataset.handling);
 function configure(saved = {}) {
+  handling(saved.mode);
   lighting(saved.light);
   for (const [id, def] of Object.entries({
     response: 7,
@@ -112,7 +122,18 @@ function sound() {
     gain.gain.value = 0;
     osc.connect(filter).connect(gain).connect(ctx.destination);
     osc.start();
-    audio = { ctx, gain, osc };
+    const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const samples = noise.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    const air = ctx.createBufferSource(),
+      wind = ctx.createGain(),
+      cut = ctx.createBiquadFilter();
+    air.buffer = noise;
+    air.loop = true;
+    wind.gain.value = 0;
+    air.connect(cut).connect(wind).connect(ctx.destination);
+    air.start();
+    audio = { ctx, gain, osc, filter, wind, cut };
   }
   audio.ctx.resume();
   muted = !muted;
@@ -124,7 +145,28 @@ function volume() {
   if (!audio) return;
   const { ctx, gain, osc } = audio,
     now = ctx.currentTime;
-  osc.frequency.setTargetAtTime(44 + Math.abs(driver.v) * 3.4, now, 0.09);
+  const velocity = Math.abs(driver.v),
+    fast = velocity / 35;
+  const ratio = [0, 13, 8, 6, 4.9, 4.2][driver.gear];
+  const silent = muted || paused() || document.hidden;
+  osc.frequency.setTargetAtTime(
+    driver.sport
+      ? 38 + velocity * ratio + driver.load * 7
+      : 44 + velocity * 3.4,
+    now,
+    0.045,
+  );
+  audio.filter.frequency.setTargetAtTime(
+    driver.sport ? 220 + driver.load * 350 + fast * 220 : 240,
+    now,
+    0.05,
+  );
+  audio.cut.frequency.setTargetAtTime(350 + 1350 * fast, now, 0.08);
+  audio.wind.gain.setTargetAtTime(
+    silent || !driver.sport ? 0 : fast ** 2 * 0.16,
+    now,
+    0.06,
+  );
   gain.gain.setTargetAtTime(
     muted || paused() || document.hidden
       ? 0
@@ -641,7 +683,9 @@ function mini() {
 }
 function hud() {
   const speed = Math.round(Math.abs(driver.v) * 3.6);
-  $("rush").style.opacity = String(clamp((speed - 76) / 50, 0, 1) * 0.48);
+  $("classicRush").style.opacity = driver.sport
+    ? "0"
+    : String(clamp((speed - 76) / 50, 0, 1) * 0.48);
   $("speed").textContent = speed;
   $("gear").textContent = driver.brake
     ? "刹车"
@@ -649,7 +693,9 @@ function hud() {
       ? "N"
       : driver.v < 0
         ? "R"
-        : "D";
+        : driver.sport
+          ? "D" + driver.gear
+          : "D";
   $("arc").style.strokeDasharray = speed + " 126";
   $("trip").textContent = (driver.meters / 1000).toFixed(2) + " km";
   $("tips").style.opacity = speed > 9 ? 0 : 1;

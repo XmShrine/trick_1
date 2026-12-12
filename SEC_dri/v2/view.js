@@ -229,13 +229,21 @@ function carModel() {
     update(car, dt) {
       root.position.set(car.x, car.y + 0.115, car.z);
       root.rotation.y = -car.yaw;
-      body.rotation.z = car.steer * car.v * 0.0016;
-      body.rotation.x = T.MathUtils.damp(
-        body.rotation.x,
-        car.brake && car.v > 0.2 ? -0.039 : 0,
-        8,
-        dt,
-      );
+      body.rotation.z = car.sport ? car.roll : car.steer * car.v * 0.0016;
+      const rough = car.on ? 0.005 : 0.033;
+      body.position.y = car.sport
+        ? rough *
+          Math.min(1, Math.abs(car.v) / 14) *
+          (Math.sin(car.meters * 1.8) + 0.45 * Math.sin(car.meters * 3.3))
+        : 0;
+      body.rotation.x = car.sport
+        ? car.pitch
+        : T.MathUtils.damp(
+            body.rotation.x,
+            car.brake && car.v > 0.2 ? -0.039 : 0,
+            8,
+            dt,
+          );
       lamps.opacity = car.brake ? 0.99 : 0.42;
       red.color.setHex(car.brake ? 0xff9570 : 0xff3146);
       for (const { wheel, hub, front } of wheels) {
@@ -254,6 +262,34 @@ export class View {
   pitch = 0.41;
   radius = 13;
   heading = null;
+  reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  rush = document.getElementById("rush").getContext("2d");
+  // Speed lines converge on the projected road, never on the instruments.
+  wind(car, amount, centerX, centerY) {
+    const ctx = this.rush;
+    const { width: w, height: h } = ctx.canvas;
+    ctx.clearRect(0, 0, w, h);
+    if (!amount) return;
+    ctx.strokeStyle = "#ffedd2";
+    for (let i = 0; i < 72; i++) {
+      const phase = (i * 0.618034 + car.meters * (0.033 + (i % 7) * 0.002)) % 1;
+      const radius = 0.58 + 0.64 * phase * phase;
+      const theta = i * 2.4;
+      const x = Math.cos(theta) * w * 0.66,
+        y = Math.sin(theta) * h * 0.76;
+      const length = amount * phase * 0.22;
+      ctx.globalAlpha =
+        amount * (0.22 + 0.21 * (i % 3)) * Math.sin(Math.PI * phase);
+      ctx.lineWidth = 0.65 + phase;
+      ctx.beginPath();
+      ctx.moveTo(centerX * w + x * radius, centerY * h + y * radius);
+      ctx.lineTo(
+        centerX * w + x * (radius + length),
+        centerY * h + y * (radius + length),
+      );
+      ctx.stroke();
+    }
+  }
   constructor(canvas) {
     this.canvas = canvas;
     this.renderer = new T.WebGLRenderer({
@@ -297,6 +333,8 @@ export class View {
       Math.min(devicePixelRatio, 1.8, Math.sqrt(3200000 / (w * h))),
     );
     this.renderer.setSize(w, h, false);
+    this.rush.canvas.width = Math.min(1440, w);
+    this.rush.canvas.height = Math.round((h * this.rush.canvas.width) / w);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -336,13 +374,16 @@ export class View {
     const c = this.camera,
       speed = Math.abs(car.v),
       portrait = c.aspect < 0.83;
+    const sport = car.sport && this.mode !== 2;
+    const flow = sport ? T.MathUtils.smoothstep(speed, 6, 35) : 0;
+    const accel = sport && !this.reduced.matches ? car.pitch : 0;
     if (this.heading === null) this.heading = car.yaw;
     this.heading +=
       Math.atan2(
         Math.sin(car.yaw - this.heading),
         Math.cos(car.yaw - this.heading),
       ) *
-      (1 - Math.exp(-dt * 8.8));
+      (1 - Math.exp(-dt * (sport ? 19 : 8.8)));
     const free = this.mode === 2,
       hood = this.mode === 1;
     const yaw = hood ? car.yaw : this.heading + (free ? this.orbit : 0),
@@ -356,15 +397,21 @@ export class View {
     const height = car.y + 0.12;
     if (hood) {
       cameraFocus(1.5);
-      c.position.set(car.x + dx * 0.93, height + 1.39, car.z + dz * 0.93);
+      c.position.set(
+        car.x + dx * 0.93,
+        height + 1.39 + accel * 0.6,
+        car.z + dz * 0.93,
+      );
       c.lookAt(car.x + dx * 15, height + 1, car.z + dz * 15);
     } else {
       const d = free
         ? this.radius * Math.cos(this.pitch)
-        : (portrait ? 10.8 : 7.9) + speed * 0.046;
+        : (portrait ? 10.8 : 7.9) +
+          (sport ? -flow * (portrait ? 2.6 : 2.24) + accel * 5 : speed * 0.046);
       const h = free
         ? this.radius * Math.sin(this.pitch)
-        : (portrait ? 4.1 : 3.45) + speed * 0.022;
+        : (portrait ? 4.1 : 3.45) +
+          (sport ? -flow * (portrait ? 1.55 : 1.34) : speed * 0.022);
       let ratio = 1;
       if (!free)
         for (let i = 2; i < d; i += 1) {
@@ -384,14 +431,37 @@ export class View {
       );
       c.lookAt(
         car.x + dx * (free ? 0 : 5.3),
-        height + (free ? 0.84 : portrait ? 0.53 : 1.21),
+        height +
+          (free ? 0.84 : portrait ? 0.53 : 1.21) +
+          flow * (portrait ? 0.63 : 0.32),
         car.z + dz * (free ? 0 : 5.3),
       );
     }
-    const fov = (portrait ? 65 : 56) + speed * 0.32 + (hood ? 12 : 0);
+    const fov =
+      (portrait ? 65 : 56) +
+      (sport
+        ? speed * 0.16 + flow * (this.reduced.matches ? 7 : hood ? 14 : 18)
+        : speed * 0.32) +
+      (hood ? 12 : 0);
     if (c.fov !== fov) {
       c.fov = fov;
       c.updateProjectionMatrix();
+    }
+    const wind = T.MathUtils.smoothstep(speed, 18, 35);
+    if (wind || this.hasWind) {
+      c.updateMatrixWorld();
+      const vanish = new T.Vector3(
+        car.x + 1000 * Math.sin(car.yaw),
+        height,
+        car.z - 1000 * Math.cos(car.yaw),
+      ).project(c);
+      this.wind(
+        car,
+        sport && !this.reduced.matches ? wind : 0,
+        clamp(0.5 + 0.5 * vanish.x, 0.36, 0.64),
+        clamp(0.5 - 0.5 * vanish.y, 0.25, 0.55),
+      );
+      this.hasWind = wind > 0;
     }
     this.dome.position.copy(c.position);
     this.horizon.position.set(car.x, 0, car.z);

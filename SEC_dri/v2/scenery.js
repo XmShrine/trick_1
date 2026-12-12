@@ -316,6 +316,11 @@ export function scenery(tile) {
     for (const side of [-1, 1]) {
       if (hi > lo)
         strip(paint, lo, hi, side * (w - 0.34), 0.075, 0.103, 0xffede0);
+      // Keep the spacing continuous across bends, leaving intersections clear.
+      if (w >= 4.5)
+        for (let t = 1 - (a.at % 6); t + 0.42 < hi; t += 6)
+          if (t >= lo)
+            strip(lit, t, t + 0.42, side * (w - 0.15), 0.105, 0.115, 0xffcd78);
       if (s.bridge)
         strip(props, 0, len, side * (w + 0.25), 0.22, 0.44, 0xbebab1);
     }
