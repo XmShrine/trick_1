@@ -1,3 +1,4 @@
+import {prepareMotion} from './bottle-motion.js';
 // Use the viewer's existing Three.js classes and environment for both models.
 async function loadBottle({Group, Mesh, Geometry, Attribute, Standard, Physical, TextureLoader, srgb}, signal, progress) {
     const shadows = fetch(new URL('./carrot-ao.bin',import.meta.url),{signal})
@@ -173,6 +174,7 @@ async function loadBottle({Group, Mesh, Geometry, Attribute, Standard, Physical,
     shadow.position.y = .00012;
     shadow.raycast = () => {};
     bottle.add(shadow);
+    bottle.userData.moveContents = prepareMotion(bottle);
     return bottle;
 }
 
