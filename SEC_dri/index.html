@@ -1,169 +1,217 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>反重力：真实世界驾驶模拟器</title>
-    <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="speed_lines.css">
-
-    <!-- Leaflet for Map Selection -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-
-    <script type="importmap">
-        {
-            "imports": {
-                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-            }
-        }
-    </script>
-</head>
-
-<body>
-    <div id="loading">正在加载地图数据...</div>
-    <div id="speed-lines"></div>
-
-    <!-- Map Picker Modal -->
-    <div id="mapPickerModal" class="hidden">
-        <div class="modal-content">
-            <h2>选择起始位置</h2>
-            <div id="leafletMap"></div>
-            <div class="modal-actions">
-                <button id="startGameBtn" disabled>点击地图选择出发点</button>
-                <button id="closeModalBtn">取消</button>
-            </div>
-            <p class="hint">点击地图上任意位置设置出发点</p>
-        </div>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>水母驾驶 · 世界漫游</title>
+    <link rel="stylesheet" href="lib/leaflet/leaflet.css" />
+    <link rel="stylesheet" href="v2/drive.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute">
+      <defs>
+        <symbol id="jelly" viewBox="0 0 32 32">
+          <path
+            d="M3 16a13 13 0 0 1 26 0q-3 4-6 0-3 4-7 0-4 4-7 0-3 4-6 0Z"
+            fill="currentColor"
+          />
+          <path d="M8 21q3 1 0 6m8-6q-3 4 0 8m8-8q3 2 0 6" />
+          <path d="M11 11h.2m9.8 0h.2" stroke="#122b39" stroke-width="3" />
+        </symbol>
+        <symbol id="pin" viewBox="0 0 24 24">
+          <path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 0 1 16 0Z" />
+          <circle cx="12" cy="10" r="2.6" />
+        </symbol>
+        <symbol id="camera" viewBox="0 0 24 24">
+          <path d="M2 7h5l2-3h6l2 3h5v13H2Z" />
+          <circle cx="12" cy="13" r="4" />
+        </symbol>
+        <symbol id="tune" viewBox="0 0 24 24">
+          <path d="M3 6h6m4 0h8M3 12h12m4 0h2M3 18h2m4 0h12" />
+          <circle cx="11" cy="6" r="2" />
+          <circle cx="17" cy="12" r="2" />
+          <circle cx="7" cy="18" r="2" />
+        </symbol>
+        <symbol id="hold" viewBox="0 0 24 24">
+          <path d="M8 5v14M16 5v14" stroke-width="4" />
+        </symbol>
+        <symbol id="undo" viewBox="0 0 24 24">
+          <path d="M4 10a8.2 8.2 0 1 1 1.5 7M4 4v6h6" />
+        </symbol>
+        <symbol id="sound" viewBox="0 0 24 24">
+          <path d="M3 9h4l5-5v16l-5-5H3ZM16 8q4 4 0 8m3-11q7 7 0 14" />
+        </symbol>
+        <symbol id="map" viewBox="0 0 24 24">
+          <path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15m6-12v15" />
+        </symbol>
+      </defs>
+    </svg>
+    <canvas id="world" aria-label="三维驾驶场景，双击道路传送"></canvas>
+    <div id="rush"></div>
+    <header>
+      <button id="place" class="panel" title="地图与地点搜索 (M)">
+        <svg><use href="#jelly" /></svg
+        ><span><b>水母驾驶</b><small id="city">天津站</small></span
+        ><svg><use href="#map" /></svg>
+      </button>
+      <nav class="panel">
+        <button id="cam" title="切换视角 (C)" aria-label="切换视角">
+          <svg><use href="#camera" /></svg><span id="mode">跟车</span>
+        </button>
+        <button id="reset" title="回到公路 (R)" aria-label="回到公路">
+          <svg><use href="#undo" /></svg>
+        </button>
+        <button
+          id="audio"
+          title="引擎声音"
+          aria-label="引擎声音"
+          aria-pressed="false"
+        >
+          <svg><use href="#sound" /></svg>
+        </button>
+        <button id="settings" title="驾驶设置" aria-label="驾驶设置">
+          <svg><use href="#tune" /></svg>
+        </button>
+        <button id="pause" title="暂停 (P)" aria-label="暂停">
+          <svg><use href="#hold" /></svg>
+        </button>
+      </nav>
+    </header>
+    <div id="guide" hidden>
+      <button id="bearing" class="panel"></button
+      ><button id="cancelGoal" aria-label="取消目的地">×</button>
     </div>
-
-    <!-- UI Overlay -->
-    <div id="ui-container">
-        <!-- Top Left: Search & Map Button -->
-        <div id="top-left-panel">
-            <div id="search-box">
-                <input type="text" id="locationInput" placeholder="搜索地点（如：上海外滩）">
-            </div>
-            <button id="openMapBtn" title="打开世界地图">🌍 地图</button>
-        </div>
-
-        <!-- Top Right: Minimap -->
-        <div id="minimap-container">
-            <canvas id="minimap"></canvas>
-            <div id="minimap-label">N</div>
-        </div>
-
-        <!-- Bottom Left: Stats -->
-        <div id="status-panel">
-            <div id="speed">0 <span class="unit">km/h</span></div>
-            <div id="controls-hint">
-                WASD：驾驶 | 空格：刹车 | C：切换视角
-            </div>
-            <div id="debug"></div>
-        </div>
-
-        <!-- Right Side: Tuning -->
-        <div id="tuning-panel">
-            <h3>操控调节</h3>
-            <div class="control-group">
-                <label>转向平滑</label>
-                <input type="range" id="steerSmooth" min="1" max="10" step="0.5" value="5">
-            </div>
-            <div class="control-group">
-                <label>转向速度</label>
-                <input type="range" id="turnSpeed" min="1" max="6" step="0.2" value="3.5">
-            </div>
-            <div class="control-group">
-                <label>摩擦力</label>
-                <input type="range" id="friction" min="0.5" max="5" step="0.1" value="3.0">
-            </div>
-        </div>
+    <button id="radar" class="panel" aria-label="打开世界地图">
+      <canvas id="mini" width="450" height="350"></canvas
+      ><span id="road"></span>
+    </button>
+    <section id="dash">
+      <svg viewBox="0 0 200 150">
+        <path id="rail" d="M19 135A88 88 0 1 1 181 135" pathLength="126" />
+        <use id="arc" href="#rail" />
+        <g id="ticks"></g>
+      </svg>
+      <div id="gear">N</div>
+      <strong id="speed">0</strong><small>KM/H</small>
+      <div id="trip">0.00 km</div>
+    </section>
+    <div id="tips">
+      <kbd>WASD</kbd> 驾驶 <kbd>空格</kbd> 刹车 <kbd>C</kbd> 视角
+      <kbd>M</kbd> 地图
     </div>
-
-    <canvas id="gameCanvas"></canvas>
-
-    <script>
-        let map, marker, playerMarker;
-
-        function initMap() {
-            const startLat = 39.1365;
-            const startLon = 117.2103;
-            map = L.map('map').setView([startLat, startLon], 13);
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '&copy; OpenStreetMap'
-            }).addTo(map);
-
-            map.on('click', function (e) {
-                const { lat, lng } = e.latlng;
-                if (marker) map.removeLayer(marker);
-                marker = L.marker([lat, lng]).addTo(map);
-                document.getElementById('latInput').value = lat.toFixed(6);
-                document.getElementById('lonInput').value = lng.toFixed(6);
-            });
-        }
-
-        function openMapPicker() {
-            document.getElementById('mapPickerModal').classList.remove('hidden');
-            if (!map) initMap();
-            setTimeout(() => {
-                map.invalidateSize();
-                if (window.getCarPosition) {
-                    const pos = window.getCarPosition();
-                    if (pos) {
-                        if (!playerMarker) {
-                            playerMarker = L.circleMarker([pos.lat, pos.lon], {
-                                color: '#00ffcc', fillColor: '#00ffcc', fillOpacity: 0.8, radius: 8
-                            }).addTo(map).bindPopup("我的位置");
-                        } else {
-                            playerMarker.setLatLng([pos.lat, pos.lon]);
-                        }
-                        map.setView([pos.lat, pos.lon], 15);
-                    }
-                }
-            }, 100);
-        }
-
-        function closeMapPicker() {
-            document.getElementById('mapPickerModal').classList.add('hidden');
-        }
-
-        document.getElementById('openMapBtn').addEventListener('click', openMapPicker);
-        document.getElementById('closeMapBtn').addEventListener('click', closeMapPicker);
-
-        // Search Function
-        document.getElementById('confirmMapBtn').addEventListener('click', () => {
-            const lat = parseFloat(document.getElementById('latInput').value);
-            const lon = parseFloat(document.getElementById('lonInput').value);
-            if (window.resetMap) {
-                window.resetMap(lat, lon);
-                closeMapPicker();
-            }
-        });
-
-        // Use Enter key to search
-        const searchInput = document.querySelector('.search-bar input');
-        searchInput.addEventListener('keypress', async (e) => {
-            if (e.key === 'Enter') {
-                const query = searchInput.value;
-                try {
-                    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`);
-                    const data = await res.json();
-                    if (data && data.length > 0) {
-                        const { lat, lon } = data[0];
-                        if (window.resetMap) window.resetMap(parseFloat(lat), parseFloat(lon));
-                    }
-                } catch (err) {
-                    console.error("Search failed", err);
-                }
-            }
-        });
-    </script>
-
-    <script type="module" src="src/main.js"></script>
-</body>
-
+    <div id="touch">
+      <div>
+        <button data-key="left" aria-label="左转">‹</button
+        ><button data-key="right" aria-label="右转">›</button>
+      </div>
+      <div>
+        <button data-key="stop">刹车</button
+        ><button data-key="down">倒车</button
+        ><button data-key="up">加速</button>
+      </div>
+    </div>
+    <footer>
+      <a href="classic.html">旧版</a> ·
+      <a href="https://openfreemap.org/" target="_blank" rel="noopener"
+        >OpenFreeMap</a
+      >
+      ©
+      <a href="https://openmaptiles.org/" target="_blank" rel="noopener"
+        >OpenMapTiles</a
+      >
+      ©
+      <a
+        href="https://www.openstreetmap.org/copyright"
+        target="_blank"
+        rel="noopener"
+        >OpenStreetMap</a
+      >
+    </footer>
+    <div id="toast" role="status" hidden></div>
+    <dialog id="mapDialog">
+      <div class="row">
+        <h2>世界地图</h2>
+        <button class="close" aria-label="关闭">×</button>
+      </div>
+      <form id="search">
+        <input
+          id="query"
+          type="search"
+          aria-label="地点或坐标"
+          placeholder="输入地名或纬度, 经度"
+          maxlength="130"
+          required
+        /><button>搜索</button>
+      </form>
+      <div id="results"></div>
+      <div id="atlas"></div>
+      <div class="row quick">
+        <button id="locate">车辆位置</button
+        ><button data-preset="0">天津站</button
+        ><button data-preset="1">上海外滩</button
+        ><button data-preset="2">东京塔</button>
+      </div>
+      <p id="selection" role="status">点击地图选择地点</p>
+      <div class="row">
+        <button id="waypoint" disabled>设为目的地</button
+        ><button id="go" class="action" disabled>从这里出发</button>
+      </div>
+    </dialog>
+    <dialog id="options">
+      <div class="row">
+        <h2>驾驶设置</h2>
+        <button class="close" aria-label="关闭">×</button>
+      </div>
+      <fieldset id="lighting">
+        <legend>城市光照</legend>
+        <button data-sky="day">白天</button><button data-sky="dusk">黄昏</button
+        ><button data-sky="night">夜晚</button>
+      </fieldset>
+      <label
+        >转向响应 <output></output
+        ><input type="range" id="response" min="2" max="14" step=".5" value="7"
+      /></label>
+      <label
+        >转向幅度 <output></output
+        ><input type="range" id="turn" min="1" max="5" step=".1" value="2.8"
+      /></label>
+      <label
+        >滑行阻力 <output></output
+        ><input type="range" id="drag" min=".5" max="5" step=".1" value="1.8"
+      /></label>
+      <label><input id="mobile" type="checkbox" /> 显示触屏按钮</label>
+      <div class="row">
+        <button id="defaults">恢复默认</button
+        ><button class="close action">完成</button>
+      </div>
+    </dialog>
+    <dialog id="paused">
+      <div class="row">
+        <h2>已暂停</h2>
+        <button class="close" aria-label="关闭">×</button>
+      </div>
+      <p id="summary"></p>
+      <section class="manual">
+        <b>W / S</b>加速 · 减速后倒车<b>A / D</b
+        >左右转向，也能用方向键<b>空格</b>刹车<b>C</b>跟车 / 车头 / 环绕<b
+          >拖动 / 滚轮</b
+        >环绕查看 / 缩放<b>双击场景</b>传送到附近公路<b>L</b>切换城市光照<b
+          >R / M</b
+        >回到公路 / 世界地图<b>P / Esc</b>暂停或继续
+      </section>
+      <div class="row">
+        <a href="classic.html">进入旧版 ↗</a
+        ><button class="action close">继续驾驶</button>
+      </div>
+    </dialog>
+    <div id="boot" class="panel">正在载入天津站周边道路…</div>
+    <script
+      type="module"
+      src="./v2/main.js"
+      onerror="document.getElementById('boot').textContent='游戏资源加载失败，请通过网站打开并刷新页面。'"
+    ></script>
+  </body>
 </html>
