@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>自然语言数学证明到 Lean 4 的精确翻译</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101927;color:#eff5ff;font:15px system-ui;display:grid;grid-template-rows:auto 1fr auto;height:100vh;height:100dvh}
+header,nav{display:flex;align-items:center;gap:16px;padding:14px 4vw}
+strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+a{margin-left:auto;color:#add8ff;text-decoration:none;white-space:nowrap}
+main{min-height:0;display:grid;place-items:center;container-type:size}
+img{display:block;width:min(96cqw,177.77cqh);box-shadow:0 8px 30px #0005;cursor:pointer}
+nav{justify-content:center;font-variant-numeric:tabular-nums}
+button{background:#24354b;color:inherit;border:none;border-radius:9px;font-size:18px;min-width:42px;height:40px;cursor:pointer}
+button:hover{background:#365276}
+button:disabled{opacity:.4}
+input{width:min(36vw,420px);accent-color:#91caff}
+:fullscreen header{display:none}
+:fullscreen body{grid-template-rows:1fr auto}
+:fullscreen img{width:min(100cqw,177.77cqh)}
+@media(max-width:520px){nav{gap:8px}input{width:26vw}}
+</style>
+<header><strong>自然语言数学证明到 Lean 4 的精确翻译</strong><a href="ppt.pdf" target="_blank" rel="noopener">原始 PDF ↗</a></header>
+<main><img id="slide" src="slides/p-01.png" alt="第 1 页"></main>
+<nav>
+<button id="prev" aria-label="上一页">←</button>
+<output id="count" aria-live="polite"></output>
+<input type="range" min="1" max="26" value="1" aria-label="跳转页码">
+<button id="next" aria-label="下一页">→</button>
+<button id="full" aria-label="切换全屏">⛶</button>
+</nav>
+<script>
+const range=document.querySelector('input'), slide=document.querySelector('img')
+const prev=document.querySelector('#prev'), next=document.querySelector('#next')
+const full=document.querySelector('#full'), total=Number(range.max)
+const path=n=>'slides/p-'+String(n).padStart(2,'0')+'.png'
+let page=1
+function show(n){
+  page=Math.min(total,Math.max(1,n))
+  slide.src=path(page)
+  slide.alt='第 '+page+' 页'
+  range.value=page
+  document.querySelector('output').value=page+' / '+total
+  prev.disabled=page===1
+  next.disabled=page===total
+  if(page<total) new Image().src=path(page+1)
+}
+prev.onclick=()=>show(page-1)
+next.onclick=()=>show(page+1)
+slide.onclick=e=>show(page+(e.offsetX<slide.width*.35?-1:1))
+range.oninput=()=>show(Number(range.value))
+full.hidden=!document.fullscreenEnabled
+full.onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+document.onkeydown=e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return
+  if(e.key===' '&&e.target.tagName==='BUTTON')return
+  const dest={ArrowLeft:page-1,PageUp:page-1,ArrowRight:page+1,PageDown:page+1,' ':page+1,Home:1,End:total}
+  if(Object.hasOwn(dest,e.key)){e.preventDefault();show(dest[e.key])}
+}
+show(1)
+</script>
+</html>
