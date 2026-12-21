@@ -247,12 +247,35 @@ function migrateTarget(ref) {
   if (k === 'wk') return { ref: `wk|${addDays(a, 7)}|${b}`, label: '下周' };
   return null;
 }
-function migrate(ref, it, quiet) {
+function migrate(ref, it, batch) {
   const tg = migrateTarget(ref);
   if (!tg) return;
-  getList(tg.ref).push({ ...it, id: uid(), s: 'open', st: false });
+  const copy = { ...it, id: uid(), s: 'open', st: false };
+  const move = { ref, id: it.id, state: it.s, target: tg.ref, copy: { ...copy } };
+  getList(tg.ref).push(copy);
   it.s = 'migrated';
-  if (!quiet) { touch(true); toast(`已迁移到${tg.label}`); }
+  if (batch) batch.push(move);
+  else offerUndo([move], `已迁移到${tg.label}`);
+}
+function offerUndo(batch, message) {
+  const doc = D;
+  touch(true);
+  toast(message, () => {
+    if (doc !== D) return toast('手帐已更换，无法撤销');
+    let count = 0;
+    for (const { ref, id, state, target, copy } of batch) {
+      const original = peekList(ref).find(x => x.id === id);
+      const list = peekList(target);
+      const index = list.findIndex(x => x.id === copy.id);
+      if (original?.s !== 'migrated' || index < 0 ||
+          JSON.stringify(list[index]) !== JSON.stringify(copy)) continue;
+      list.splice(index, 1);
+      original.s = state;
+      count++;
+    }
+    if (count) touch(true);
+    toast(count === batch.length ? '已撤销迁移' : `已撤销 ${count} 项，其余任务已有变动`);
+  });
 }
 function unmigrate(ref, it) {
   const tg = migrateTarget(ref);
@@ -270,13 +293,14 @@ function unmigrate(ref, it) {
   touch(true);
 }
 function migrateAll(refs) {
-  let n = 0;
+  const batch = [];
   for (const ref of refs) {
     for (const it of [...peekList(ref)]) {
-      if (it.t === 'task' && (it.s === 'open' || it.s === 'started' || !it.s)) { migrate(ref, it, true); n++; }
+      if (it.t === 'task' && (it.s === 'open' || it.s === 'started' || !it.s)) migrate(ref, it, batch);
     }
   }
-  if (n) { touch(true); toast(`已迁移 ${n} 项未完成任务`); } else toast('没有需要迁移的任务');
+  if (batch.length) offerUndo(batch, `已迁移 ${batch.length} 项未完成任务`);
+  else if (!$('#toast button')) toast('没有需要迁移的任务');
 }
 
 /* ---------- views ---------- */
@@ -1036,8 +1060,9 @@ if (spreadEl) {
     const damp = canNav(dir) ? Math.max(-72, Math.min(72, dx * 0.35)) : Math.max(-20, Math.min(20, dx * 0.12));
     spreadEl.style.transform = `translateX(${damp}px)`;
   }, { passive: true });
-  spreadEl.addEventListener('touchend', () => {
+  spreadEl.addEventListener('touchend', e => {
     if (locked !== true) { locked = null; return; }
+    if (e.cancelable) e.preventDefault(); // 横滑结束时不再合成按钮点击
     const dx = lastDx, dt = Math.max(1, Date.now() - st);
     const velocity = Math.abs(dx) / dt;
     const dir = dx < 0 ? 1 : -1;
@@ -1084,12 +1109,23 @@ function bindSet(path, v) {
 
 /* ---------- toast ---------- */
 let toastT = null;
-function toast(msg) {
+function toast(msg, undo) {
   const t = $('#toast');
   t.textContent = msg;
+  if (undo) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = '撤销';
+    button.setAttribute('aria-label', '撤销迁移');
+    button.addEventListener('click', undo, { once: true });
+    t.append(button);
+  }
   t.classList.add('show');
   clearTimeout(toastT);
-  toastT = setTimeout(() => t.classList.remove('show'), 2200);
+  toastT = setTimeout(() => {
+    t.classList.remove('show');
+    t.querySelector('button')?.remove();
+  }, undo ? 10000 : 2200);
 }
 
 /* =========================================================
