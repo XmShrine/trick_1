@@ -1,0 +1,10 @@
+/MCH_vrt/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: same-origin
+  Permissions-Policy: camera=(self), microphone=(self), geolocation=()
+/MCH_vrt/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/MCH_vrt/mediapipe/*
+  Cache-Control: public, max-age=86400, must-revalidate
+/MCH_vrt/model/*
+  Cache-Control: public, max-age=0, must-revalidate
